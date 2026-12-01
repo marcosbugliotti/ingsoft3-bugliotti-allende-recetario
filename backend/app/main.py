@@ -1,11 +1,17 @@
 import os
 from urllib.parse import quote
 
+import sentry_sdk
 from fastapi import FastAPI
 from fastapi.openapi.docs import get_swagger_ui_html
 
 from app.database import Base, engine
 from app.routers import auth, ingredients, recipes
+
+sentry_sdk.init(
+    dsn=os.environ.get("SENTRY_DSN", ""),  # llega por el entorno; vacío = SDK apagado
+    traces_sample_rate=1.0,
+)
 
 Base.metadata.create_all(bind=engine)
 
@@ -30,7 +36,7 @@ def detectar_entorno() -> str:
     return "local"
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     entorno = detectar_entorno()
     return {
