@@ -1,5 +1,5 @@
 -r requirements.txt
-pytest==8.3.4
+pytest==9.0.3
 pytest-cov==7.1.0
 # coverage 7.16.2 tiene un bug: --cov-fail-under imprime "FAIL" pero el exit code
 # queda en 0 (el build no se rompe). Verificado en 2026-09-28; 7.16.1 sí propaga el
