@@ -40,7 +40,7 @@ def _owned_or_403(recipe: Recipe | None, user: User) -> Recipe:
 
 def _build_recipe_out(recipe: Recipe, servings_requested: int, user: User | None) -> RecipeOut:
     # Regla de negocio: cálculo — escala cada ingrediente proporcional a las porciones pedidas.
-    factor = servings_requested / recipe.servings_base
+    factor = recipe.servings_base / servings_requested
     ingredients = [
         RecipeIngredientOut(
             ingredient=link.ingredient,
