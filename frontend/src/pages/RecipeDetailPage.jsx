@@ -151,9 +151,17 @@ export default function RecipeDetailPage({ mode }) {
           </div>
           <div className="form-row">
             <label htmlFor="recipe-description">Descripción</label>
+            <p className="field-hint">
+              Un párrafo por línea: contá de qué se trata y, si querés, los pasos de la
+              preparación — se muestran separados tal cual los escribas acá.
+            </p>
             <textarea
               id="recipe-description"
-              rows={4}
+              className="description-input"
+              rows={10}
+              placeholder={
+                'Una breve reseña de la receta.\n\n1. Precalentá el horno a 180°C.\n2. Mezclá los ingredientes secos...\n3. ...'
+              }
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
