@@ -14,13 +14,20 @@ export default defineConfig({
       // nginx/vite no sirven HTTPS y el SW no aporta nada mientras se itera.
       devOptions: { enabled: false },
       manifest: {
+        // id fijo: si el día de mañana esto se empaqueta (TWA/Capacitor)
+        // para Play Store / App Store, el id es lo que identifica a la
+        // app de forma estable aunque cambien start_url o el dominio.
+        id: '/',
         name: 'Recetario',
         short_name: 'Recetario',
         description: 'Tu recetario, a la medida de tu mesa.',
+        lang: 'es',
         start_url: '/',
+        scope: '/',
         display: 'standalone',
         background_color: '#f2ecdf',
         theme_color: '#233a2c',
+        categories: ['food', 'lifestyle'],
         icons: [
           { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/pwa/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -29,6 +36,22 @@ export default defineConfig({
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
+          },
+        ],
+        // Capturas que piden tanto el "rich install UI" de Chrome/Android
+        // como PWABuilder al empaquetar para las tiendas.
+        screenshots: [
+          {
+            src: '/pwa/screenshot-mobile.png',
+            sizes: '390x844',
+            type: 'image/png',
+            form_factor: 'narrow',
+          },
+          {
+            src: '/pwa/screenshot-desktop.png',
+            sizes: '1280x800',
+            type: 'image/png',
+            form_factor: 'wide',
           },
         ],
       },
