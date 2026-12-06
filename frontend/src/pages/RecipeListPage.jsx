@@ -3,6 +3,29 @@ import { Link } from 'react-router-dom'
 import { api } from '../api.js'
 import { useAuth } from '../context/AuthContext.jsx'
 
+function ClockIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 7v5l3 3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function ServingsIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.2" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M5.5 20c0-3.6 3-5.5 6.5-5.5s6.5 1.9 6.5 5.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 export default function RecipeListPage() {
   const { token, isAuthenticated } = useAuth()
   const [search, setSearch] = useState('')
@@ -38,8 +61,15 @@ export default function RecipeListPage() {
 
   return (
     <div>
-      <div className="toolbar">
-        <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: 8 }}>
+      <div className="list-header">
+        <h1>Recetas</h1>
+        <p className="list-subtitle">
+          Buscá, guardá y ajustá las porciones de tus recetas favoritas.
+        </p>
+      </div>
+
+      <div className="list-toolbar">
+        <form className="search-form" onSubmit={handleSearchSubmit}>
           <input
             placeholder="Buscar por título o ingrediente..."
             value={search}
@@ -48,38 +78,53 @@ export default function RecipeListPage() {
           <button type="submit">Buscar</button>
         </form>
 
-        {isAuthenticated && (
-          <label>
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />{' '}
-            Solo mis recetas
-          </label>
-        )}
+        <div className="list-toolbar-actions">
+          {isAuthenticated && (
+            <label className="filter-check">
+              <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+              Solo mis recetas
+            </label>
+          )}
 
-        {isAuthenticated && (
-          <Link to="/recipes/new">
-            <button type="button">+ Nueva receta</button>
-          </Link>
-        )}
+          {isAuthenticated && (
+            <Link to="/recipes/new">
+              <button type="button" className="btn-primary">
+                + Nueva receta
+              </button>
+            </Link>
+          )}
+        </div>
       </div>
 
-      {loading && <p>Cargando...</p>}
+      {loading && <p className="muted-note">Cargando...</p>}
       {error && <p className="error">{error}</p>}
 
-      {!loading && recipes.length === 0 && <p>No hay recetas para mostrar.</p>}
+      {!loading && recipes.length === 0 && (
+        <p className="muted-note">No hay recetas para mostrar.</p>
+      )}
 
-      {recipes.map((r) => (
-        <div className="recipe-card" key={r.id}>
-          <Link to={`/recipes/${r.id}`}>
-            <strong>{r.title}</strong>
-          </Link>{' '}
-          <span className={`badge ${r.is_public ? 'public' : 'private'}`}>
-            {r.is_public ? 'Pública' : 'Privada'}
-          </span>
-          <div>
-            {r.servings_base} porciones · {r.prep_time_minutes} min
+      <div className="recipe-grid">
+        {recipes.map((r) => (
+          <div className="recipe-card" key={r.id}>
+            <Link to={`/recipes/${r.id}`} className="recipe-card-link">
+              <div className="recipe-card-top">
+                <strong>{r.title}</strong>
+                <span className={`badge ${r.is_public ? 'public' : 'private'}`}>
+                  {r.is_public ? 'Pública' : 'Privada'}
+                </span>
+              </div>
+              <div className="recipe-card-meta">
+                <span className="recipe-meta-item">
+                  <ClockIcon /> {r.prep_time_minutes} min
+                </span>
+                <span className="recipe-meta-item">
+                  <ServingsIcon /> {r.servings_base} porciones
+                </span>
+              </div>
+            </Link>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   )
 }
