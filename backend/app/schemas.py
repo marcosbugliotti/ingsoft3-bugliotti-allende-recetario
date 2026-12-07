@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -16,6 +18,7 @@ class UserOut(BaseModel):
     id: int
     email: EmailStr
     name: str
+    email_verified: bool
 
     model_config = {"from_attributes": True}
 
@@ -41,6 +44,27 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str = Field(min_length=8)
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str
+
+
+class ResendVerificationRequest(BaseModel):
+    email: EmailStr
+
+
+class ListSessionsRequest(BaseModel):
+    current_refresh_token: str | None = None
+
+
+class SessionOut(BaseModel):
+    id: int
+    created_at: datetime
+    expires_at: datetime
+    is_current: bool
+
+    model_config = {"from_attributes": True}
 
 
 class IngredientCreate(BaseModel):

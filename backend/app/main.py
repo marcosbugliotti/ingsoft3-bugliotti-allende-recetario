@@ -38,6 +38,12 @@ def _migrar_columnas_de_users() -> None:
                 "ON users (google_sub)"
             )
         )
+        conn.execute(
+            text(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified "
+                "BOOLEAN NOT NULL DEFAULT false"
+            )
+        )
 
 
 _migrar_columnas_de_users()

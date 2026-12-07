@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import pytest
 from fastapi import HTTPException
 
-from app.deps import get_current_user, get_current_user_optional
+from app.deps import get_client_ip, get_current_user, get_current_user_optional
 from app.models import User
 
 
@@ -41,3 +41,26 @@ def test_get_current_user_con_usuario_lo_devuelve():
     user = User(id=1, email="a@a.com", name="A")
 
     assert get_current_user(user=user) is user
+
+
+def test_get_client_ip_usa_x_forwarded_for_si_esta(monkeypatch):
+    request = Mock()
+    request.headers = {"x-forwarded-for": "203.0.113.5, 10.0.0.1"}
+
+    assert get_client_ip(request) == "203.0.113.5"
+
+
+def test_get_client_ip_sin_proxy_usa_la_conexion_directa():
+    request = Mock()
+    request.headers = {}
+    request.client.host = "127.0.0.1"
+
+    assert get_client_ip(request) == "127.0.0.1"
+
+
+def test_get_client_ip_sin_nada_devuelve_unknown():
+    request = Mock()
+    request.headers = {}
+    request.client = None
+
+    assert get_client_ip(request) == "unknown"

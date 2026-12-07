@@ -30,6 +30,9 @@ class User(Base):
     # sub de Google (id estable de la cuenta) — nunca el email, para no confiar en
     # que el email no cambie ni en que dos proveedores lo normalicen igual.
     google_sub = Column(String, unique=True, nullable=True, index=True)
+    # Google ya verifica el email antes de darnos el id_token, así que esas
+    # cuentas nacen verificadas; las de email+contraseña, no.
+    email_verified = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=_utcnow)
 
     recipes = relationship("Recipe", back_populates="owner")
@@ -55,6 +58,19 @@ class RefreshToken(Base):
 
 class PasswordResetToken(Base):
     __tablename__ = "password_reset_tokens"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+
+
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)

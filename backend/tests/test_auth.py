@@ -4,18 +4,23 @@ from unittest.mock import Mock
 import pytest
 from fastapi import HTTPException
 
-from app.models import PasswordResetToken, RefreshToken, User
+from app.models import EmailVerificationToken, PasswordResetToken, RefreshToken, User
 from app.routers import auth
 from app.routers.auth import login, logout, refresh, register, reset_password
 from app.schemas import (
     ForgotPasswordRequest,
     GoogleLoginRequest,
+    ListSessionsRequest,
     RefreshRequest,
+    ResendVerificationRequest,
     ResetPasswordRequest,
     UserCreate,
     UserLogin,
+    VerifyEmailRequest,
 )
 from app.security import hash_password, hash_token
+
+IP = "203.0.113.1"  # TEST-NET-3 (RFC 5737): no corresponde a nadie de verdad.
 
 
 def _db_por_modelo(resultados: dict) -> Mock:
@@ -49,7 +54,8 @@ def test_registrar_con_email_ya_usado_da_409():
     db.query.assert_called_once_with(User)
 
 
-def test_registrar_con_email_libre_guarda_el_hash_no_la_contrasena_plana():
+def test_registrar_con_email_libre_guarda_el_hash_no_la_contrasena_plana(monkeypatch):
+    monkeypatch.setattr(auth, "send_verification_email", lambda *a: None)
     db = Mock()
     db.query.return_value.filter.return_value.first.return_value = None
     creado = {}
@@ -58,7 +64,22 @@ def test_registrar_con_email_libre_guarda_el_hash_no_la_contrasena_plana():
     register(UserCreate(email="nuevo@a.com", password="12345678", name="Nuevo"), db=db)
 
     assert creado["user"].password_hash != "12345678"
-    db.commit.assert_called_once()
+    assert creado["user"].email_verified is False
+    assert db.commit.call_count == 2  # el usuario, y el token de verificación
+
+
+def test_registrar_manda_el_mail_de_verificacion(monkeypatch):
+    enviado = {}
+    monkeypatch.setattr(
+        auth, "send_verification_email", lambda to, link: enviado.update(to=to, link=link)
+    )
+    db = Mock()
+    db.query.return_value.filter.return_value.first.return_value = None
+
+    register(UserCreate(email="nuevo@a.com", password="12345678", name="Nuevo"), db=db)
+
+    assert enviado["to"] == "nuevo@a.com"
+    assert "verify-email?token=" in enviado["link"]
 
 
 @pytest.mark.parametrize(
@@ -79,7 +100,7 @@ def test_login_con_credenciales_invalidas_da_401(usuario_existe, password_correc
         db.query.return_value.filter.return_value.first.return_value = None
 
     with pytest.raises(HTTPException) as exc:
-        login(UserLogin(email="a@a.com", password="lo-que-sea"), db=db)
+        login(UserLogin(email="a@a.com", password="lo-que-sea"), db=db, client_ip=IP)
 
     assert exc.value.status_code == 401
 
@@ -91,7 +112,7 @@ def test_login_con_credenciales_correctas_devuelve_un_token():
         id=1, email="a@a.com", name="A", password_hash=hash_valido
     )
 
-    token = login(UserLogin(email="a@a.com", password="la-correcta"), db=db)
+    token = login(UserLogin(email="a@a.com", password="la-correcta"), db=db, client_ip=IP)
 
     assert token.access_token
     assert token.refresh_token
@@ -105,9 +126,39 @@ def test_login_de_cuenta_creada_por_google_sin_password_da_401():
     )
 
     with pytest.raises(HTTPException) as exc:
-        login(UserLogin(email="a@a.com", password="cualquiera"), db=db)
+        login(UserLogin(email="a@a.com", password="cualquiera"), db=db, client_ip=IP)
 
     assert exc.value.status_code == 401
+
+
+def test_login_frena_despues_de_demasiados_intentos_con_el_mismo_email():
+    db = Mock()
+    db.query.return_value.filter.return_value.first.return_value = None
+
+    for _ in range(10):
+        with pytest.raises(HTTPException) as exc:
+            login(UserLogin(email="atacado@a.com", password="x"), db=db, client_ip=IP)
+        assert exc.value.status_code == 401  # todavía no se frenó, solo son credenciales malas
+
+    with pytest.raises(HTTPException) as exc:
+        login(UserLogin(email="atacado@a.com", password="x"), db=db, client_ip=IP)
+
+    assert exc.value.status_code == 429
+
+
+def test_login_frena_por_ip_aunque_cambien_de_email():
+    db = Mock()
+    db.query.return_value.filter.return_value.first.return_value = None
+
+    for i in range(20):
+        with pytest.raises(HTTPException) as exc:
+            login(UserLogin(email=f"distinto{i}@a.com", password="x"), db=db, client_ip=IP)
+        assert exc.value.status_code == 401
+
+    with pytest.raises(HTTPException) as exc:
+        login(UserLogin(email="otro-mas@a.com", password="x"), db=db, client_ip=IP)
+
+    assert exc.value.status_code == 429
 
 
 def test_refresh_con_token_inexistente_da_401():
@@ -215,6 +266,7 @@ def test_google_login_crea_cuenta_nueva_sin_password(monkeypatch):
 
     assert creado["user"].password_hash is None
     assert creado["user"].google_sub == "g-99"
+    assert creado["user"].email_verified is True
 
 
 def test_google_login_vincula_una_cuenta_existente_por_email(monkeypatch):
@@ -236,6 +288,7 @@ def test_google_login_vincula_una_cuenta_existente_por_email(monkeypatch):
     auth.google_login(GoogleLoginRequest(id_token="x"), db=db)
 
     assert existente.google_sub == "g-7"
+    assert existente.email_verified is True  # Google ya confirmó que el email es suyo
     assert db.commit.call_count >= 1  # al menos el que vincula la cuenta; _issue_token_pair suma otro
 
 
@@ -246,7 +299,7 @@ def test_forgot_password_con_email_existente_manda_el_mail(monkeypatch):
     )
     db = _db_por_modelo({User: User(id=1, email="a@a.com", name="A")})
 
-    auth.forgot_password(ForgotPasswordRequest(email="a@a.com"), db=db)
+    auth.forgot_password(ForgotPasswordRequest(email="a@a.com"), db=db, client_ip=IP)
 
     assert enviado["to"] == "a@a.com"
     assert "reset-password?token=" in enviado["link"]
@@ -257,9 +310,26 @@ def test_forgot_password_con_email_inexistente_no_manda_nada_ni_rompe(monkeypatc
     monkeypatch.setattr(auth, "send_password_reset_email", lambda *a: llamado.append(a))
     db = _db_por_modelo({User: None})
 
-    auth.forgot_password(ForgotPasswordRequest(email="nadie@a.com"), db=db)  # no debe lanzar
+    auth.forgot_password(
+        ForgotPasswordRequest(email="nadie@a.com"), db=db, client_ip=IP
+    )  # no debe lanzar
 
     assert llamado == []
+
+
+def test_forgot_password_frena_despues_de_demasiados_pedidos(monkeypatch):
+    monkeypatch.setattr(auth, "send_password_reset_email", lambda *a: None)
+    db = _db_por_modelo({User: None})
+
+    for _ in range(5):
+        auth.forgot_password(
+            ForgotPasswordRequest(email="bombardeado@a.com"), db=db, client_ip=IP
+        )
+
+    with pytest.raises(HTTPException) as exc:
+        auth.forgot_password(ForgotPasswordRequest(email="bombardeado@a.com"), db=db, client_ip=IP)
+
+    assert exc.value.status_code == 429
 
 
 def test_reset_password_con_token_inexistente_da_400():
@@ -302,3 +372,170 @@ def test_reset_password_valido_cambia_el_hash_y_revoca_sesiones():
 
     assert user.password_hash != "viejo"
     assert valido.used_at is not None
+
+
+def test_verify_email_con_token_inexistente_da_400():
+    db = _db_por_modelo({EmailVerificationToken: None})
+
+    with pytest.raises(HTTPException) as exc:
+        auth.verify_email(VerifyEmailRequest(token="x"), db=db)
+
+    assert exc.value.status_code == 400
+
+
+def test_verify_email_con_token_vencido_da_400():
+    vencido = EmailVerificationToken(
+        id=1,
+        user_id=1,
+        token_hash=hash_token("x"),
+        expires_at=datetime.now(timezone.utc) - timedelta(hours=1),
+    )
+    db = _db_por_modelo({EmailVerificationToken: vencido})
+
+    with pytest.raises(HTTPException) as exc:
+        auth.verify_email(VerifyEmailRequest(token="x"), db=db)
+
+    assert exc.value.status_code == 400
+
+
+def test_verify_email_valido_marca_el_usuario_como_verificado():
+    valido = EmailVerificationToken(
+        id=1,
+        user_id=9,
+        token_hash=hash_token("x"),
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    )
+    user = User(id=9, email="a@a.com", name="A", password_hash="x", email_verified=False)
+    db = _db_por_modelo({EmailVerificationToken: valido})
+    db.get.return_value = user
+
+    auth.verify_email(VerifyEmailRequest(token="x"), db=db)
+
+    assert user.email_verified is True
+    assert valido.used_at is not None
+
+
+def test_resend_verification_a_cuenta_ya_verificada_no_manda_nada(monkeypatch):
+    llamado = []
+    monkeypatch.setattr(auth, "send_verification_email", lambda *a: llamado.append(a))
+    db = _db_por_modelo(
+        {User: User(id=1, email="a@a.com", name="A", email_verified=True)}
+    )
+
+    auth.resend_verification(ResendVerificationRequest(email="a@a.com"), db=db, client_ip=IP)
+
+    assert llamado == []
+
+
+def test_resend_verification_a_cuenta_sin_verificar_manda_el_mail(monkeypatch):
+    enviado = {}
+    monkeypatch.setattr(
+        auth, "send_verification_email", lambda to, link: enviado.update(to=to, link=link)
+    )
+    db = _db_por_modelo(
+        {User: User(id=1, email="a@a.com", name="A", email_verified=False)}
+    )
+
+    auth.resend_verification(ResendVerificationRequest(email="a@a.com"), db=db, client_ip=IP)
+
+    assert enviado["to"] == "a@a.com"
+
+
+def test_resend_verification_frena_despues_de_demasiados_pedidos(monkeypatch):
+    monkeypatch.setattr(auth, "send_verification_email", lambda *a: None)
+    db = _db_por_modelo({User: User(id=1, email="a@a.com", name="A", email_verified=False)})
+
+    for _ in range(5):
+        auth.resend_verification(ResendVerificationRequest(email="a@a.com"), db=db, client_ip=IP)
+
+    with pytest.raises(HTTPException) as exc:
+        auth.resend_verification(ResendVerificationRequest(email="a@a.com"), db=db, client_ip=IP)
+
+    assert exc.value.status_code == 429
+
+
+def test_me_devuelve_el_usuario_autenticado():
+    user = User(id=1, email="a@a.com", name="A", email_verified=True)
+
+    assert auth.me(user=user) is user
+
+
+def test_list_sessions_marca_la_sesion_actual():
+    propia = RefreshToken(
+        id=1,
+        user_id=1,
+        token_hash=hash_token("mi-token"),
+        created_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    otra = RefreshToken(
+        id=2,
+        user_id=1,
+        token_hash=hash_token("otro-token"),
+        created_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    db = Mock()
+    db.query.return_value.filter.return_value.order_by.return_value.all.return_value = [
+        propia,
+        otra,
+    ]
+    user = User(id=1, email="a@a.com", name="A")
+
+    sesiones = auth.list_sessions(
+        ListSessionsRequest(current_refresh_token="mi-token"), db=db, user=user
+    )
+
+    assert [s.is_current for s in sesiones if s.id == 1] == [True]
+    assert [s.is_current for s in sesiones if s.id == 2] == [False]
+
+
+def test_list_sessions_sin_token_actual_no_marca_ninguna():
+    token = RefreshToken(
+        id=1,
+        user_id=1,
+        token_hash=hash_token("algun-token"),
+        created_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    db = Mock()
+    db.query.return_value.filter.return_value.order_by.return_value.all.return_value = [token]
+    user = User(id=1, email="a@a.com", name="A")
+
+    sesiones = auth.list_sessions(ListSessionsRequest(), db=db, user=user)
+
+    assert sesiones[0].is_current is False
+
+
+def test_revoke_session_de_otro_usuario_da_404():
+    db = Mock()
+    db.get.return_value = RefreshToken(id=1, user_id=999, token_hash="x")
+    user = User(id=1, email="a@a.com", name="A")
+
+    with pytest.raises(HTTPException) as exc:
+        auth.revoke_session(1, db=db, user=user)
+
+    assert exc.value.status_code == 404
+
+
+def test_revoke_session_inexistente_da_404():
+    db = Mock()
+    db.get.return_value = None
+    user = User(id=1, email="a@a.com", name="A")
+
+    with pytest.raises(HTTPException) as exc:
+        auth.revoke_session(1, db=db, user=user)
+
+    assert exc.value.status_code == 404
+
+
+def test_revoke_session_propia_la_marca_revocada():
+    token = RefreshToken(id=1, user_id=1, token_hash="x")
+    db = Mock()
+    db.get.return_value = token
+    user = User(id=1, email="a@a.com", name="A")
+
+    auth.revoke_session(1, db=db, user=user)
+
+    assert token.revoked_at is not None
+    db.commit.assert_called_once()

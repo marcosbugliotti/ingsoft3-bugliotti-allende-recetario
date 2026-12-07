@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30
     reset_token_expire_minutes: int = 30
+    verification_token_expire_hours: int = 48
 
     # Vacíos = esa integración queda apagada (sin romper nada): el router la nota
     # y responde 503 en vez de intentar usar una credencial que no existe.

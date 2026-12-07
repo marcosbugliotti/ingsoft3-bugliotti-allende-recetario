@@ -88,6 +88,17 @@ export const api = {
       method: 'POST',
       body: { token, new_password: newPassword },
     }),
+  me: (token) => request('/auth/me', { token }),
+  verifyEmail: (token) => request('/auth/verify-email', { method: 'POST', body: { token } }),
+  resendVerification: (email) =>
+    request('/auth/resend-verification', { method: 'POST', body: { email } }),
+  listSessions: (currentRefreshToken, token) =>
+    request('/auth/sessions', {
+      method: 'POST',
+      body: { current_refresh_token: currentRefreshToken },
+      token,
+    }),
+  revokeSession: (id, token) => request(`/auth/sessions/${id}`, { method: 'DELETE', token }),
 
   listRecipes: (params, token) => {
     const qs = new URLSearchParams(params).toString()
