@@ -1,6 +1,8 @@
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './context/AuthContext.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx'
+import ResetPasswordPage from './pages/ResetPasswordPage.jsx'
 import RecipeListPage from './pages/RecipeListPage.jsx'
 import RecipeDetailPage from './pages/RecipeDetailPage.jsx'
 import Footer from './Footer.jsx'
@@ -34,6 +36,8 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/" element={<RecipeListPage />} />
           <Route
             path="/recipes/new"

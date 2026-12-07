@@ -1,13 +1,10 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
+import AuthVisualAside from '../components/AuthVisualAside.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 
-const VISUAL_POINTS = [
-  'Guardá las recetas que querés repetir.',
-  'Escalá las porciones sin hacer la cuenta a mano.',
-  'Tildá los ingredientes a medida que cocinás.',
-]
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 
 export default function LoginPage() {
   const [mode, setMode] = useState('login') // 'login' | 'register'
@@ -18,6 +15,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const { login } = useAuth()
   const navigate = useNavigate()
+  const googleButtonRef = useRef(null)
 
   const canSubmit = email.trim() && password.trim() && (mode === 'login' || name.trim())
 
@@ -30,8 +28,8 @@ export default function LoginPage() {
       if (mode === 'register') {
         await api.register({ email, password, name })
       }
-      const { access_token } = await api.login({ email, password })
-      login(access_token, email)
+      const tokens = await api.login({ email, password })
+      login(tokens, email)
       navigate('/')
     } catch (err) {
       setError(err.message)
@@ -40,53 +38,49 @@ export default function LoginPage() {
     }
   }
 
+  async function handleGoogleCredential(response) {
+    setError('')
+    try {
+      const tokens = await api.googleLogin(response.credential)
+      login(tokens, email || 'tu cuenta de Google')
+      navigate('/')
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  // Sin client id configurado (todavía no se dio de alta en Google Cloud),
+  // el botón simplemente no se muestra: no tiene sentido cargar el script.
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || !googleButtonRef.current) return
+
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.onload = () => {
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleGoogleCredential,
+      })
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 320,
+        text: 'continue_with',
+        locale: 'es',
+      })
+    }
+    document.body.appendChild(script)
+
+    return () => {
+      document.body.removeChild(script)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <div className="auth-shell">
-      <aside className="auth-visual" aria-hidden="true">
-        <div className="auth-visual-inner">
-          <p className="auth-visual-kicker">Recetario</p>
-          <h2 className="auth-visual-title">Tu recetario, a la medida de tu mesa.</h2>
-          <ul className="auth-visual-points">
-            {VISUAL_POINTS.map((point) => (
-              <li key={point}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M5 13l4 4L19 7"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <svg
-          className="auth-visual-mark"
-          viewBox="0 0 120 120"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="60" cy="60" r="58" stroke="white" strokeWidth="1.5" />
-          <path
-            d="M40 30v22c0 6 4 10 8 10"
-            stroke="white"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-          <path d="M40 30v60" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
-          <path d="M48 30v16" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
-          <path
-            d="M80 30c-6 0-10 8-10 18s4 14 10 14"
-            stroke="white"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-          <path d="M80 30v60" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </aside>
+      <AuthVisualAside />
 
       <div className="auth-card">
         <h1 className="auth-title">{mode === 'login' ? 'Ingresar' : 'Crear cuenta'}</h1>
@@ -132,10 +126,21 @@ export default function LoginPage() {
               {error}
             </p>
           )}
+          {mode === 'login' && (
+            <Link to="/forgot-password" className="btn-link auth-forgot">
+              ¿Olvidaste tu contraseña?
+            </Link>
+          )}
           <button type="submit" className="btn-primary auth-submit" disabled={!canSubmit || loading}>
             {loading ? 'Cargando...' : mode === 'login' ? 'Ingresar' : 'Registrarme'}
           </button>
         </form>
+        {GOOGLE_CLIENT_ID && (
+          <div className="auth-divider" role="separator">
+            <span>o</span>
+          </div>
+        )}
+        <div ref={googleButtonRef} className="auth-google-button" />
         <p className="auth-switch">
           {mode === 'login' ? (
             <>
