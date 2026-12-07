@@ -46,5 +46,13 @@ def new_opaque_token() -> str:
 
 def hash_token(raw_token: str) -> str:
     """Lo único que se guarda en la base. Un volcado de la base no expone
-    tokens usables: hace falta el valor crudo, que solo tuvo el cliente."""
-    return hashlib.sha256(raw_token.encode()).hexdigest()
+    tokens usables: hace falta el valor crudo, que solo tuvo el cliente.
+
+    No es una contraseña (CodeQL la marca como tal por el nombre de los campos
+    que la usan, como ResetPasswordRequest.token): es un valor random de 48
+    bytes (secrets.token_urlsafe), sin diccionario ni patrón que atacar por
+    fuerza bruta, así que no hace falta un hash lento como bcrypt — al
+    contrario, acá conviene que sea rápido porque se recalcula en cada
+    request para buscarlo en la base. Las contraseñas reales se hashean con
+    bcrypt en hash_password(), arriba."""
+    return hashlib.sha256(raw_token.encode()).hexdigest()  # lgtm[py/weak-sensitive-data-hashing]
