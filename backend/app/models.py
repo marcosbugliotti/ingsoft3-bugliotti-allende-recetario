@@ -24,11 +24,62 @@ class User(Base):
 
     id = Column(Integer, primary_key=True)
     email = Column(String, unique=True, nullable=False, index=True)
-    password_hash = Column(String, nullable=False)
+    # Nullable: una cuenta creada por "Continuar con Google" no tiene contraseña propia.
+    password_hash = Column(String, nullable=True)
     name = Column(String, nullable=False)
+    # sub de Google (id estable de la cuenta) — nunca el email, para no confiar en
+    # que el email no cambie ni en que dos proveedores lo normalicen igual.
+    google_sub = Column(String, unique=True, nullable=True, index=True)
+    # Google ya verifica el email antes de darnos el id_token, así que esas
+    # cuentas nacen verificadas; las de email+contraseña, no.
+    email_verified = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=_utcnow)
 
     recipes = relationship("Recipe", back_populates="owner")
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    # Se guarda el hash (sha256), nunca el valor crudo: si se filtra la base, el
+    # token en sí no sirve para nada.
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    # timezone=True: Postgres guarda TIMESTAMPTZ y devuelve datetimes "aware".
+    # Sin esto, al comparar con datetime.now(timezone.utc) en el router tira
+    # "can't compare offset-naive and offset-aware datetimes".
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+
+
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
 
 
 class Ingredient(Base):

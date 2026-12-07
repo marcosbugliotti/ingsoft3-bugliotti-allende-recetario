@@ -1,12 +1,19 @@
+import logging
 import os
 from urllib.parse import quote
 
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.openapi.docs import get_swagger_ui_html
+from sqlalchemy import text
 
 from app.database import Base, engine
 from app.routers import auth, ingredients, recipes
+
+# Sin esto, un logger propio (p.ej. el de app/email.py) no imprime nada: no
+# hay ningún handler configurado por default y el "handler de último recurso"
+# de Python solo deja pasar WARNING o más grave.
+logging.basicConfig(level=logging.INFO)
 
 sentry_sdk.init(
     dsn=os.environ.get("SENTRY_DSN", ""),  # llega por el entorno; vacío = SDK apagado
@@ -14,6 +21,32 @@ sentry_sdk.init(
 )
 
 Base.metadata.create_all(bind=engine)
+
+
+def _migrar_columnas_de_users() -> None:
+    """`create_all` solo crea tablas nuevas, no altera una tabla `users` que ya
+    existía antes de sumar login con Google. Sin Alembic en este proyecto, el
+    ajuste mínimo (idempotente: correrlo de nuevo no rompe nada) se hace acá."""
+    if engine.dialect.name != "postgresql":
+        return
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub VARCHAR"))
+        conn.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_sub "
+                "ON users (google_sub)"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified "
+                "BOOLEAN NOT NULL DEFAULT false"
+            )
+        )
+
+
+_migrar_columnas_de_users()
 
 app = FastAPI(title="Recetario API", docs_url=None)
 
