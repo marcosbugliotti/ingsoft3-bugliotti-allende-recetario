@@ -9,3 +9,6 @@ omit =
     app/database.py
     app/models.py
     app/config.py
+    # script de uso manual (docker compose exec backend python -m app.seed),
+    # no tiene reglas de negocio que valga la pena cubrir con tests
+    app/seed.py
