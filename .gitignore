@@ -29,6 +29,11 @@ test-results/
 *.tfstate.*
 .terraform/
 *.tfvars
+infra/.env.ps1
+
+# notas de Claude Code para este repo en particular: quedan solo en la PC,
+# no se comparten (el de frontend/ sí se versiona, es guía de diseño)
+/CLAUDE.md
 
 # basura del sistema operativo y del editor
 .DS_Store

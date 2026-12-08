@@ -69,9 +69,9 @@ def run() -> None:
             db.add(user)
             db.commit()
             db.refresh(user)
-            print(f"usuario demo creado: {DEMO_EMAIL} / {DEMO_PASSWORD}")
+            print(f"usuario demo creado: {DEMO_EMAIL} (contraseña: ver DEMO_PASSWORD en este archivo)")
         else:
-            print(f"usuario demo ya existía: {DEMO_EMAIL} / {DEMO_PASSWORD}")
+            print(f"usuario demo ya existía: {DEMO_EMAIL} (contraseña: ver DEMO_PASSWORD en este archivo)")
 
         ingredientes_por_nombre = {}
         for nombre, unidad in INGREDIENTES:
