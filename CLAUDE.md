@@ -4,9 +4,9 @@ Ex "Recetario" (ingsoft3). **Ya no es una entrega de facultad**: no hay más TPs
 
 ## Estado de la migración de nombre (en curso)
 
-El proyecto se está renombrando de "Recetario" a **Sazia**, con dominio propio `sazia.com`. Al momento de escribir esto:
+El proyecto se está renombrando de "Recetario" a **Sazia**, con dominio propio `mysazia.com` (confirmado libre por DNS, pendiente de compra en Cloudflare). Al momento de escribir esto:
 - ✅ Carpeta local movida a `C:\Users\marco\OneDrive\Escritorio\sazia` (antes vivía anidada en `facultad marcos\5sem2\ing 3\...`).
-- ⬜ Pendiente: renombrar el repo de GitHub a `sazia` + pasarlo a privado, recrear los 4 servicios de Render (`sazia-api-qa/prod`, `sazia-front-qa/prod`), comprar y conectar `sazia.com`, verificar el dominio en Resend, actualizar los "Authorized JavaScript origins" en Google Cloud, y el rename de código en sí (título, manifest PWA, `FastAPI(title=...)`, copys de mail, prefijos de `localStorage`, link del footer, README).
+- ⬜ Pendiente: renombrar el repo de GitHub a `sazia` + pasarlo a privado, recrear los 4 servicios de Render (`sazia-api-qa/prod`, `sazia-front-qa/prod`), comprar y conectar `mysazia.com`, verificar el dominio en Resend, actualizar los "Authorized JavaScript origins" en Google Cloud, y el rename de código en sí (título, manifest PWA, `FastAPI(title=...)`, copys de mail, prefijos de `localStorage`, link del footer, README).
 - Hay un runbook detallado con el orden exacto de estos pasos (el orden importa: ver la nota de GHCR+privacidad abajo): https://claude.ai/artifact/S4SrGPgUXKbRMAqBKseidT — checklist con checkbox que se van tildando a medida que se hace cada paso.
 
 ## Stack
